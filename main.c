@@ -166,6 +166,9 @@ int getWindowSize(int *rows, int *cols);
 int editorRowCxToRx(editorRow *row, int cursorX);
 void editorUpdateRow(editorRow *row);
 void editorAppendRow(char *s, size_t len);
+void editorRowInsertChar(editorRow *row, int at, int c);
+// Editor Operation ---
+void editorInsertChar(int c);
 // File I/O ---
 void editorOpen(char *name_of_the_file);
 // Append Buffer ---
@@ -217,8 +220,12 @@ void disableRawMode() {
 	if (tcsetattr(STDIN_FILENO, TCSAFLUSH, &Editor.OrigTermSet) == -1) die("tcsetattr");    // apply the original settings of terminal
 
 	write(STDOUT_FILENO, "\x1b[?1049l", 8); // restore cursor position and disable alternative buffer
-	printf("row = %d + 3 = %d\r\n", Editor.screenrows, Editor.screenrows + 3);
+	printf("row = %d + 4 = %d\r\n", Editor.screenrows, Editor.screenrows + 4);
 	printf("col = %d + 1 = %d\r\n", Editor.screencols, Editor.screencols + 1);
+	printf("cursorX = %d\r\n", Editor.cursorX);
+	printf("cursorY = %d\r\n", Editor.cursorY);
+	printf("numrows = %d\r\n", Editor.numrows);
+	printf("row size = %d\r\n", Editor.row[0].size);
 }
 
 void enableRawMode() {
@@ -274,7 +281,7 @@ int editorReadKey() {
 						case '8': return END_KEY;
 					}
 				}
-			} else { 
+			} else {
 				switch (escapeSeq[1]) {
 					case 'A': return ARROW_UP;
 					case 'B': return ARROW_DOWN;
@@ -363,7 +370,7 @@ void editorUpdateRow(editorRow *row) {
 	// row->size already counts 1 for each tab, so we multiply the number of tabs by (TAB_STOP-1)
 	//and add that to row->size to get the maximum amount of memory we’ll need for the rendered row
 	row->render = malloc(row->size + (num_of_tabs*(TAB_STOP-1)) + 1);
-	
+
 	int i;
 	int index = 0;
 	for (i=0; i < row->size; i++) {
@@ -386,24 +393,42 @@ void editorUpdateRow(editorRow *row) {
 void editorAppendRow(char *s, size_t len) {
 	Editor.row = realloc(Editor.row, sizeof(editorRow) * (Editor.numrows + 1));
 
-	int at = Editor.numrows;    // set 'at' to the index of the new row we want to initialize
+	int at = Editor.numrows;
 	Editor.row[at].size = len;
 	Editor.row[at].characters = malloc(len + 1);
-	memcpy(Editor.row[at].characters, s, len);  // copy a line of text from 's' to 'Editor.row[at].characters'
+	memcpy(Editor.row[at].characters, s, len);
 	Editor.row[at].characters[len] = '\0';
 
 	Editor.row[at].render_size = 0;
 	Editor.row[at].render = NULL;
 	editorUpdateRow(&Editor.row[at]);
-	
+
 	Editor.numrows++;
+}
+
+void editorRowInsertChar(editorRow *row, int at, int c) {
+	if (at < 0 || at > row->size) at = row->size;
+	row->characters = realloc(row->characters, row->size + 2); // +2 for the character(c) and null bytes
+	memmove(&row->characters[at + 1], &row->characters[at], row->size - at + 1);
+	row->size++;
+	row->characters[at] = c;
+	editorUpdateRow(row);
+}
+
+// Editor Operation ---
+void editorInsertChar(int c) {
+	if (Editor.cursorY == Editor.numrows) {
+		editorAppendRow("", 0);
+	}
+	editorRowInsertChar(&Editor.row[Editor.cursorY], Editor.cursorX, c);
+	Editor.cursorX++;
 }
 
 // File I/O ---
 void editorOpen(char *name_of_the_file) {
 	free(Editor.filename);
 	Editor.filename = strdup(name_of_the_file);
-	
+
 	FILE *fp = fopen(name_of_the_file, "r");
 	if (!fp) die("fopen");
 
@@ -411,9 +436,11 @@ void editorOpen(char *name_of_the_file) {
 	size_t lineCapacity = 0;
 	ssize_t lineLen;    // lineLen uses ssize_t so it can accept negative values (-1)
 
-	// The while loop works because getline() returns -1 when it gets to the end of the file and there are no more lines to read
-	// getline function return line length and store each line from 'fp' to pointer 'line'
-	// Each time the 'getline' function is called, it replaces the line of text in 'line' with a new one.
+	/*
+	The while loop works because getline() returns -1 when it gets to the end of the file and there are no more lines to read
+	getline function return line length and store each line from 'fp' to pointer 'line'
+	Each time the 'getline' function is called, it replaces the line of text in 'line' with a new one.
+	*/
 	while ((lineLen = getline(&line, &lineCapacity, fp)) != -1) {
 		// strip off the newline or carriage return at the end of the line before copying it into our editorRow.
 		// editorRow represents one line of text, so there’s no use storing a newline character at the end of each one.
@@ -444,14 +471,14 @@ void abFree(struct appendBuffer *buffer) {
 
 // Output ---
 void editorAddMessage(struct appendBuffer *buffer, char *message, int messageLen) {
-	// Add "~", a few spaces, and a message to the buffer to be printed out later. 
+	// Add "~", a few spaces, and a message to the buffer to be printed out later.
 	if (messageLen > Editor.screencols) messageLen = Editor.screencols;
 	int padding = (Editor.screencols - messageLen) / 2;
 	if (padding) {
 		abAppend(buffer, "\x1b[" FG_LEFT_BORDER_COLOR ";" BG_LEFT_BORDER_COLOR "m" , 9);
 		abAppend(buffer, ""LEFT_BORDER"", sizeof(LEFT_BORDER));
 		abAppend(buffer, "\x1b[m", 3);
-		abAppend(buffer, "\x1b[" FG_EDITOR_COLOR  ";" BG_EDITOR_COLOR "m", 9);	// set fg and bg color 
+		abAppend(buffer, "\x1b[" FG_EDITOR_COLOR  ";" BG_EDITOR_COLOR "m", 9);	// set fg and bg color
 		abAppend(buffer, "~", 1);
 
 		padding--;
@@ -496,6 +523,7 @@ void editorDrawTopBorder(struct appendBuffer * buffer) {
 	for (int i=0; i<= Editor.screencols-1; i++) {
 		abAppend(buffer, "" TOP_BORDER "", sizeof("" TOP_BORDER ""));
 	}
+	abAppend(buffer, "\r\n", 2);
 }
 
 void editorDrawRows(struct appendBuffer *buffer) {
@@ -527,7 +555,7 @@ void editorDrawRows(struct appendBuffer *buffer) {
 				abAppend(buffer, "\x1b[" FG_LEFT_BORDER_COLOR ";" BG_LEFT_BORDER_COLOR "m" , 9);
 				abAppend(buffer, ""LEFT_BORDER"", sizeof(LEFT_BORDER));
 				abAppend(buffer, "\x1b[m", 3);
-				abAppend(buffer, "\x1b[" FG_EDITOR_COLOR  ";" BG_EDITOR_COLOR "m", 9);	// set fg and bg color 
+				abAppend(buffer, "\x1b[" FG_EDITOR_COLOR  ";" BG_EDITOR_COLOR "m", 9);	// set fg and bg color
 				abAppend(buffer, "~", 1);
 			}
 		} else {
@@ -537,7 +565,7 @@ void editorDrawRows(struct appendBuffer *buffer) {
 			abAppend(buffer, "\x1b[" FG_LEFT_BORDER_COLOR ";" BG_LEFT_BORDER_COLOR "m" , 9);
 			abAppend(buffer, ""LEFT_BORDER"", sizeof(LEFT_BORDER));
 			abAppend(buffer, "\x1b[m", 3);
-			abAppend(buffer, "\x1b[" FG_EDITOR_COLOR  ";" BG_EDITOR_COLOR "m", 9);	// set fg and bg color 			
+			abAppend(buffer, "\x1b[" FG_EDITOR_COLOR  ";" BG_EDITOR_COLOR "m", 9);	// set fg and bg color
 			abAppend(buffer, &Editor.row[filerow].render[Editor.colOffset], len);
 		}
 
@@ -551,7 +579,7 @@ void editorDrawBottomBorder(struct appendBuffer *buffer) {
 
 	abAppend(buffer, "\x1b[" FG_BOTTOM_LEFT_CORNER_COLOR ";" BG_BOTTOM_LEFT_CORNER_COLOR "m", 9);
 	abAppend(buffer, "" BOTTOM_LEFT_CORNER "", sizeof(BOTTOM_LEFT_CORNER));
-	
+
 	abAppend(buffer, "\x1b[" FG_BOTTOM_BORDER_COLOR ";" BG_BOTTOM_BORDER_COLOR "m", 9);
 	for (int i=0; i <= Editor.screencols-1; i++) {
 		abAppend(buffer, "" BOTTOM_BORDER  "", sizeof(BOTTOM_BORDER));
@@ -570,7 +598,7 @@ void editorDrawStatusBar(struct appendBuffer *buffer) {
 	int index_filetype = 0;
 
 	if (Editor.filename != NULL) {
-		filename_len = strlen(Editor.filename);	
+		filename_len = strlen(Editor.filename);
 
 		 for (int i=0; i<(int)filename_len; i++) {
 		 		if (Editor.filename[i] == '.') {
@@ -608,9 +636,9 @@ void editorDrawStatusBar(struct appendBuffer *buffer) {
 		len = snprintf(file_status, sizeof(file_status), " %.20s - %d line(s)", "[No Name]", Editor.numrows);
 		rowlen = snprintf(row_status, sizeof(row_status), " %d/%d ", Editor.cursorY + 1, Editor.numrows);
 	}
-	
+
 	if (len > Editor.screencols) len = Editor.screencols;
-	
+
 	abAppend(buffer, "\x1b[" FG_STATUS_BAR_COLOR ";" BG_STATUS_BAR_COLOR "m", 9);
 	abAppend(buffer, file_status, len);
 	while (len < Editor.screencols+1) {
@@ -640,7 +668,7 @@ void editorDrawMessageBar(struct appendBuffer *buffer) {
 		abAppend(buffer, Editor.status_msg, message_len);
 	}
 	abAppend(buffer, " ", 1);
-	
+
 	abAppend(buffer, "\x1b[" FG_STATUS_MSG_RIGHT_BORDER_COLOR ";" BG_STATUS_MSG_RIGHT_BORDER_COLOR "m", 9);
 	abAppend(buffer, "" STATUS_MSG_RIGHT_BORDER "", sizeof(STATUS_MSG_RIGHT_BORDER));
 	abAppend(buffer, "\x1b[m", 3);
@@ -651,7 +679,7 @@ void editorRefreshScreen() {
 
 	struct appendBuffer add_buffer = ABUF_INIT; // initialize add_buffer.buf to NULL and add_buffer.len to 0
 
-	abAppend(&add_buffer, "\x1b[?25l", 6);  	// makes the cursor invisible      
+	abAppend(&add_buffer, "\x1b[?25l", 6);  	// makes the cursor invisible
 	abAppend(&add_buffer, "\x1b[H", 3);     	// move the cursor to the top-left corner
 
 	editorDrawTopBorder(&add_buffer);
@@ -783,6 +811,9 @@ int editorProcessKeypress() {
 			editorMoveCursor(c);
 			break;
 
+		default:
+			editorInsertChar(c);
+			break;
 	}
 	return 0;
 }
@@ -801,7 +832,7 @@ void initEditor() {
 	Editor.filetype[0] = '\0';
 	Editor.status_msg[0] = '\0';
 	Editor.status_msg_time = 0;
-	
+
 	if (getWindowSize(&Editor.screenrows, &Editor.screencols) == -1) die("getWindowSize");
 	Editor.screenrows -= 4;
 	Editor.screencols -= 1;
