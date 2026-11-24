@@ -111,6 +111,7 @@
 #define WELCOME_MSG_MAXBUF 64
 
 enum editorKey {
+	BACKSPACE = 127,
 	ARROW_UP = 1000,
 	ARROW_LEFT,
 	ARROW_DOWN,
@@ -186,7 +187,7 @@ void editorRefreshScreen();
 void editorSetStatusMessage(const char *fmt, ...);
 // Input ---
 void editorMoveCursor(int key);
-int editorProcessKeypress();
+void editorProcessKeypress();
 // Init ---
 void initEditor();
 
@@ -267,6 +268,7 @@ int editorReadKey() {
 		// try to read "A"/"B"/"C"/"D" and store it at escapeSeq[1]
 		if (read(STDIN_FILENO, &escapeSeq[1], 1) != 1) return '\x1b';
 
+		/* ESC [ sequences. */
 		if (escapeSeq[0] == '[') {
 			if (escapeSeq[1] >= '0' && escapeSeq[1] <= '9') {
 				if (read(STDIN_FILENO, &escapeSeq[2], 1) != 1) return '\x1b';
@@ -280,6 +282,12 @@ int editorReadKey() {
 						case '7': return HOME_KEY;
 						case '8': return END_KEY;
 					}
+
+				/* preventing '~' to get feed into the 'c' variable when
+				 * pressing F5, F6, F7, F8, F9, F10, F11, or F12 keys */
+				} else {
+					char clear_extra;
+					read(STDIN_FILENO, &clear_extra, 1);
 				}
 			} else {
 				switch (escapeSeq[1]) {
@@ -291,6 +299,8 @@ int editorReadKey() {
 					case 'H': return HOME_KEY;
 				}
 			}
+
+		/* ESC O sequences. */
 		} else if (escapeSeq[0] == 'O') {
 			switch (escapeSeq[1]) {
 				case 'F': return END_KEY;
@@ -767,9 +777,13 @@ void editorMoveCursor(int key) {
 		Editor.cursorX = rowlen;
 	}
 }
-int editorProcessKeypress() {
+void editorProcessKeypress() {
 	int c = editorReadKey();
+
 	switch(c) {
+		case '\r':
+			break;
+
 		case CTRL_KEY('q'):
 			write(STDOUT_FILENO, "\x1b[2J", 4);
 			write(STDOUT_FILENO, "\x1b[H", 3);
@@ -780,7 +794,14 @@ int editorProcessKeypress() {
 			Editor.cursorX = 0;
 			break;
 		case END_KEY:
-			Editor.cursorX = Editor.row[Editor.cursorY].size;
+			if (Editor.cursorY < Editor.numrows) {
+				Editor.cursorX = Editor.row[Editor.cursorY].size;
+			}
+			break;
+
+		case BACKSPACE:
+		case CTRL_KEY('h'):
+		case DELETE_KEY:
 			break;
 
 		case PAGE_UP:
@@ -811,11 +832,14 @@ int editorProcessKeypress() {
 			editorMoveCursor(c);
 			break;
 
+		case CTRL_KEY('l'):
+		case '\x1b':
+			break;
+
 		default:
 			editorInsertChar(c);
 			break;
 	}
-	return 0;
 }
 
 // Init ---
