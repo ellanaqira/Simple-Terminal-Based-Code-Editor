@@ -17,10 +17,10 @@
 
 
 /*** Defines ***/
-#define SSCTR_VERSION "0.0.1"
-#define SSCTR "SSECTOR -- Super Simple Code Editor"
+#define SCTR_VERSION "0.0.1"
+#define SCTR "SECTOR - Simple Text Editor"
 #define MADE_BY "Made by Ellan Aqira"
-#define SSCTR_IS_OPEN_SOURCE "Ssector is  open source"
+#define SCTR_IS_OPEN_SOURCE "SECTOR is open source"
 #define HOW_TO_EXIT "type  :ctrl + q     to exit"
 
 // fg colors ---
@@ -70,6 +70,7 @@
 #define FG_EDITOR_COLOR TOSTRING(FG_LIGHT_CYAN)
 #define BG_EDITOR_COLOR TOSTRING(BG_BLUE)
 
+/* top border */
 #define TOP_LEFT_CORNER "╔"
 #define FG_TOP_LEFT_CORNER_COLOR TOSTRING(FG_LIGHT_YELLOW)
 #define BG_TOP_LEFT_CORNER_COLOR TOSTRING(BG_BLUE)
@@ -78,10 +79,21 @@
 #define FG_TOP_BORDER_COLOR TOSTRING(FG_LIGHT_YELLOW)
 #define BG_TOP_BORDER_COLOR TOSTRING(BG_BLUE)
 
+#define TOP_RIGHT_CORNER "╗"
+#define FG_TOP_RIGHT_CORNER_COLOR TOSTRING(FG_LIGHT_YELLOW)
+#define BG_TOP_RIGHT_CORNER_COLOR TOSTRING(BG_BLUE)
+
+/* left border */
 #define LEFT_BORDER "│"
 #define FG_LEFT_BORDER_COLOR TOSTRING(FG_LIGHT_YELLOW)
 #define BG_LEFT_BORDER_COLOR TOSTRING(BG_BLUE)
 
+/* right border */
+#define RIGHT_BORDER "│"
+#define FG_RIGHT_BORDER_COLOR TOSTRING(FG_LIGHT_YELLOW)
+#define BG_RIGHT_BORDER_COLOR TOSTRING(BG_BLUE)
+
+/* bottom border */
 #define BOTTOM_LEFT_CORNER "╚"
 #define FG_BOTTOM_LEFT_CORNER_COLOR TOSTRING(FG_LIGHT_YELLOW)
 #define BG_BOTTOM_LEFT_CORNER_COLOR TOSTRING(BG_BLUE)
@@ -89,6 +101,11 @@
 #define BOTTOM_BORDER "─"
 #define FG_BOTTOM_BORDER_COLOR TOSTRING(FG_LIGHT_YELLOW)
 #define BG_BOTTOM_BORDER_COLOR TOSTRING(BG_BLUE)
+
+#define BOTTOM_RIGHT_CORNER "╝"
+#define FG_BOTTOM_RIGHT_CORNER_COLOR TOSTRING(FG_LIGHT_YELLOW)
+#define BG_BOTTOM_RIGHT_CORNER_COLOR TOSTRING(BG_BLUE)
+
 
 #define FG_STATUS_BAR_COLOR TOSTRING(FG_BLUE)
 #define BG_STATUS_BAR_COLOR TOSTRING(BG_CYAN)
@@ -178,9 +195,13 @@ void abFree(struct appendBuffer *buffer);
 // Output ---
 void editorAddMessage(struct appendBuffer *buffer, char *message, int messageLen);
 void editorScroll();
+
 void editorDrawTopBorder(struct appendBuffer * buffer);
+void editorDrawLeftBorder(struct appendBuffer * buffer);
 void editorDrawRows(struct appendBuffer *buffer);
+void editorDrawRightBorder(struct appendBuffer * buffer);
 void editorDrawBottomBorder(struct appendBuffer *buffer);
+
 void editorDrawStatusBar(struct appendBuffer *buffer);
 void editorDrawMessageBar(struct appendBuffer *buffer);
 void editorRefreshScreen();
@@ -483,21 +504,27 @@ void abFree(struct appendBuffer *buffer) {
 void editorAddMessage(struct appendBuffer *buffer, char *message, int messageLen) {
 	// Add "~", a few spaces, and a message to the buffer to be printed out later.
 	if (messageLen > Editor.screencols) messageLen = Editor.screencols;
-	int padding = (Editor.screencols - messageLen) / 2;
-	if (padding) {
-		abAppend(buffer, "\x1b[" FG_LEFT_BORDER_COLOR ";" BG_LEFT_BORDER_COLOR "m" , 9);
-		abAppend(buffer, ""LEFT_BORDER"", sizeof(LEFT_BORDER));
-		abAppend(buffer, "\x1b[m", 3);
+	int padleft = (Editor.screencols - messageLen) / 2;
+	int padright = Editor.screencols - (padleft + messageLen);
+	if (padleft) {
+		editorDrawLeftBorder(buffer);
 		abAppend(buffer, "\x1b[" FG_EDITOR_COLOR  ";" BG_EDITOR_COLOR "m", 9);	// set fg and bg color
 		abAppend(buffer, "~", 1);
 
-		padding--;
+		padleft--;
 	}
-	while(padding != 0) {
+
+	while(padleft != 0) {
 		abAppend(buffer, " ", 1);
-		padding--;
+		padleft--;
 	}
 	abAppend(buffer, message, messageLen);
+
+	while(padright-1 != 0) {
+		abAppend(buffer, " ", 1);
+		padright--;
+	}
+	editorDrawRightBorder(buffer);
 }
 
 void editorScroll() {
@@ -530,10 +557,22 @@ void editorScroll() {
 void editorDrawTopBorder(struct appendBuffer * buffer) {
 	abAppend(buffer, "\x1b[" FG_TOP_LEFT_CORNER_COLOR ";" BG_TOP_LEFT_CORNER_COLOR "m", 9);
 	abAppend(buffer, "" TOP_LEFT_CORNER "", sizeof("" TOP_LEFT_CORNER ""));
-	for (int i=0; i<= Editor.screencols-1; i++) {
+
+	abAppend(buffer, "\x1b[" FG_TOP_BORDER_COLOR ";" BG_TOP_BORDER_COLOR "m", 9);
+	for (int i=0; i<= Editor.screencols-2; i++) {
 		abAppend(buffer, "" TOP_BORDER "", sizeof("" TOP_BORDER ""));
 	}
+
+	abAppend(buffer, "\x1b[" FG_TOP_RIGHT_CORNER_COLOR ";" BG_TOP_RIGHT_CORNER_COLOR "m", 9);
+	abAppend(buffer, "" TOP_RIGHT_CORNER "", sizeof("" TOP_RIGHT_CORNER ""));
+
 	abAppend(buffer, "\r\n", 2);
+}
+
+void editorDrawLeftBorder(struct appendBuffer * buffer) {
+	abAppend(buffer, "\x1b[" FG_LEFT_BORDER_COLOR ";" BG_LEFT_BORDER_COLOR "m" , 9);
+	abAppend(buffer, ""LEFT_BORDER"", sizeof(LEFT_BORDER));
+	abAppend(buffer, "\x1b[m", 3);
 }
 
 void editorDrawRows(struct appendBuffer *buffer) {
@@ -543,11 +582,11 @@ void editorDrawRows(struct appendBuffer *buffer) {
 		if (filerow >= Editor.numrows) {
 			if (Editor.numrows == 0 && y == Editor.screenrows / 3) {
 				char ssector[WELCOME_MSG_MAXBUF];
-				int ssectorLen = snprintf(ssector, sizeof(ssector), "%s", SSCTR);
+				int ssectorLen = snprintf(ssector, sizeof(ssector), "%s", SCTR);
 				editorAddMessage(buffer, ssector, ssectorLen);
 			} else if (Editor.numrows == 0 && y == (Editor.screenrows / 3) + 2)	{
 				char version[WELCOME_MSG_MAXBUF];
-				int versionLen = snprintf(version, sizeof(version), "version %s", SSCTR_VERSION);
+				int versionLen = snprintf(version, sizeof(version), "version %s", SCTR_VERSION);
 				editorAddMessage(buffer, version, versionLen);
 			} else if (Editor.numrows == 0 && y == (Editor.screenrows / 3) + 3) {
 				char madeBy[WELCOME_MSG_MAXBUF];
@@ -555,34 +594,52 @@ void editorDrawRows(struct appendBuffer *buffer) {
 				editorAddMessage(buffer, madeBy, madeByLen);
 			} else if (Editor.numrows == 0 &&  y == (Editor.screenrows / 3) + 4) {
 				char isOpenSource[WELCOME_MSG_MAXBUF];
-				int isOpenSourceLen = snprintf(isOpenSource, sizeof(isOpenSource), "%s", SSCTR_IS_OPEN_SOURCE);
+				int isOpenSourceLen = snprintf(isOpenSource, sizeof(isOpenSource), "%s", SCTR_IS_OPEN_SOURCE);
 				editorAddMessage(buffer, isOpenSource, isOpenSourceLen);
 			} else if (Editor.numrows == 0 && y == (Editor.screenrows / 3) + 6) {
 				char howToExit[WELCOME_MSG_MAXBUF];
 				int howToExitLen = snprintf(howToExit, sizeof(howToExit), "%s", HOW_TO_EXIT);
 				editorAddMessage(buffer, howToExit, howToExitLen);
 			} else {
-				abAppend(buffer, "\x1b[" FG_LEFT_BORDER_COLOR ";" BG_LEFT_BORDER_COLOR "m" , 9);
-				abAppend(buffer, ""LEFT_BORDER"", sizeof(LEFT_BORDER));
-				abAppend(buffer, "\x1b[m", 3);
+				editorDrawLeftBorder(buffer);
 				abAppend(buffer, "\x1b[" FG_EDITOR_COLOR  ";" BG_EDITOR_COLOR "m", 9);	// set fg and bg color
 				abAppend(buffer, "~", 1);
+
+				/* draw right border*/
+				for (int i=0; i<(Editor.screencols-2); i++) {
+					abAppend(buffer, " ", 1);
+				}
+				editorDrawRightBorder(buffer);
+
 			}
 		} else {
-			int len = Editor.row[filerow].render_size - Editor.colOffset;
+			int len = (Editor.row[filerow].render_size - Editor.colOffset);
 			if (len < 0) len = 0;
-			if (len > Editor.screencols) len = Editor.screencols;
-			abAppend(buffer, "\x1b[" FG_LEFT_BORDER_COLOR ";" BG_LEFT_BORDER_COLOR "m" , 9);
-			abAppend(buffer, ""LEFT_BORDER"", sizeof(LEFT_BORDER));
-			abAppend(buffer, "\x1b[m", 3);
+			if (len > Editor.screencols-1) len = Editor.screencols-1;
+			editorDrawLeftBorder(buffer);
 			abAppend(buffer, "\x1b[" FG_EDITOR_COLOR  ";" BG_EDITOR_COLOR "m", 9);	// set fg and bg color
 			abAppend(buffer, &Editor.row[filerow].render[Editor.colOffset], len);
+
+			/* draw right border*/
+			if (len >= (Editor.screencols-1)) {
+				editorDrawRightBorder(buffer);
+			} else {
+				for (int i=0; i<(Editor.screencols - len)-1; i++) {
+					abAppend(buffer, " ", 1);
+				}
+				editorDrawRightBorder(buffer);
+			}
 		}
 
 		abAppend(buffer, "\x1b[K", 3);  // erase character from the active position to the end of line
-
 		abAppend(buffer, "\r\n", 2);
 	}
+}
+
+void editorDrawRightBorder(struct appendBuffer * buffer) {
+	abAppend(buffer, "\x1b[" FG_RIGHT_BORDER_COLOR ";" BG_RIGHT_BORDER_COLOR "m" , 9);
+	abAppend(buffer, ""RIGHT_BORDER"", sizeof(RIGHT_BORDER));
+	abAppend(buffer, "\x1b[m", 3);
 }
 
 void editorDrawBottomBorder(struct appendBuffer *buffer) {
@@ -591,9 +648,13 @@ void editorDrawBottomBorder(struct appendBuffer *buffer) {
 	abAppend(buffer, "" BOTTOM_LEFT_CORNER "", sizeof(BOTTOM_LEFT_CORNER));
 
 	abAppend(buffer, "\x1b[" FG_BOTTOM_BORDER_COLOR ";" BG_BOTTOM_BORDER_COLOR "m", 9);
-	for (int i=0; i <= Editor.screencols-1; i++) {
+	for (int i=0; i <= Editor.screencols-2; i++) {
 		abAppend(buffer, "" BOTTOM_BORDER  "", sizeof(BOTTOM_BORDER));
 	}
+
+	abAppend(buffer, "\x1b[" FG_BOTTOM_RIGHT_CORNER_COLOR ";" BG_BOTTOM_RIGHT_CORNER_COLOR "m", 9);
+	abAppend(buffer, "" BOTTOM_RIGHT_CORNER "", sizeof(BOTTOM_RIGHT_CORNER));
+
 	abAppend(buffer, "\r\n", 2);
 
 }
