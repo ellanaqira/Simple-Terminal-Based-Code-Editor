@@ -6,6 +6,7 @@
 
 #include <ctype.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdarg.h>
 #include <stdlib.h>
@@ -188,7 +189,9 @@ void editorRowInsertChar(editorRow *row, int at, int c);
 // Editor Operation ---
 void editorInsertChar(int c);
 // File I/O ---
+char *editorRowsToString(int *buflen);
 void editorOpen(char *name_of_the_file);
+void editorSave(void);
 // Append Buffer ---
 void abAppend(struct appendBuffer *buffer, const char *s, int length);
 void abFree(struct appendBuffer *buffer);
@@ -220,7 +223,7 @@ int main(int argc, char *argv[]) {
 		editorOpen(argv[1]);
 	}
 
-	editorSetStatusMessage("HELP: Ctrl+Q = quit");
+	editorSetStatusMessage("HELP: Ctrl+S = save | Ctrl+Q = quit");
 
 	while (1) {
 		editorRefreshScreen();
@@ -456,6 +459,26 @@ void editorInsertChar(int c) {
 }
 
 // File I/O ---
+char *editorRowsToString(int *buflen) {
+	int total_len = 0;
+	int i;
+	for (i=0; i < Editor.numrows; i++) {
+		total_len += Editor.row[i].size + 1;
+	}
+	*buflen = total_len;
+
+	char *buf = malloc(total_len);
+	char *p = buf;
+	for (i=0; i < Editor.numrows; i++) {
+		memcpy(p, Editor.row[i].characters, Editor.row[i].size);
+		p += Editor.row[i].size;
+		*p = '\n';
+		p++;
+	}
+
+	return buf;
+}
+
 void editorOpen(char *name_of_the_file) {
 	free(Editor.filename);
 	Editor.filename = strdup(name_of_the_file);
@@ -482,6 +505,36 @@ void editorOpen(char *name_of_the_file) {
 	}
 	free(line);
 	fclose(fp);
+}
+
+void editorSave(void) {
+	if (Editor.filename == NULL) return;
+
+	int len;
+	char *buf = editorRowsToString(&len);
+
+	/* by truncating the file ourselves to the same length as the data we are planning to
+	write into it, we are making the whole overwriting operation a little bit safer in case
+	the ftruncate() call succeeds but the write() call fails. In that case, the file would
+	still contain most of the data it had before. But if the file was truncated completely
+	by the open() call with O_TRUNC flag and then the write() failed, you’d end up with all
+	of your data lost.*/
+
+	int fd = open(Editor.filename, O_RDWR | O_CREAT, 0644);
+	if (fd != -1) {
+		if (ftruncate(fd, len) != -1) {
+			if (write(fd, buf, len) == len) {
+				close(fd);
+				free(buf);
+				editorSetStatusMessage("%d bytes written to disk", len);
+				return;
+			}
+		}
+		close(fd);
+	}
+
+	free(buf);
+	editorSetStatusMessage("can't save! I/O error: %s", strerror(errno));
 }
 
 // Append Buffer ---
@@ -781,7 +834,6 @@ void editorSetStatusMessage(const char *fmt, ...) {
 // Input ---
 void editorMoveCursor(int key) {
 	editorRow *currentRow;
-	// Editor.numrows--;
 	// check if the cursor's vertical position is outside the existing rows
 	if (Editor.cursorY >= Editor.numrows) {
 		currentRow = NULL;
@@ -849,6 +901,10 @@ void editorProcessKeypress() {
 			write(STDOUT_FILENO, "\x1b[2J", 4);
 			write(STDOUT_FILENO, "\x1b[H", 3);
 			exit(0);
+			break;
+
+		case CTRL_KEY('s'):
+			editorSave();
 			break;
 
 		case HOME_KEY:
