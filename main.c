@@ -226,6 +226,10 @@ int main(int argc, char *argv[]) {
 	editorSetStatusMessage("HELP: Ctrl+S = save | Ctrl+Q = quit");
 
 	while (1) {
+		if (getWindowSize(&Editor.screenrows, &Editor.screencols) == -1) die("getWindowSize");
+		Editor.screenrows -= 4;
+		Editor.screencols -= 1;
+
 		editorRefreshScreen();
 		editorProcessKeypress();
 	}
