@@ -67,6 +67,7 @@
 
 // --------- [appearance] ---------
 #define TAB_STOP 4
+#define DIRTY_FLAG "(modified)"
 
 #define FG_EDITOR_COLOR TOSTRING(FG_LIGHT_CYAN)
 #define BG_EDITOR_COLOR TOSTRING(BG_BLUE)
@@ -159,6 +160,7 @@ struct editorConfig {
 	int screencols;
 	int numrows;
 	editorRow *row;
+	int dirty;
 	char *filename;
 	char filetype[32];
 	char status_msg[80];
@@ -442,6 +444,7 @@ void editorAppendRow(char *s, size_t len) {
 	editorUpdateRow(&Editor.row[at]);
 
 	Editor.numrows++;
+	Editor.dirty++;
 }
 
 void editorRowInsertChar(editorRow *row, int at, int c) {
@@ -451,6 +454,7 @@ void editorRowInsertChar(editorRow *row, int at, int c) {
 	row->size++;
 	row->characters[at] = c;
 	editorUpdateRow(row);
+	Editor.dirty++;
 }
 
 // Editor Operation ---
@@ -509,6 +513,7 @@ void editorOpen(char *name_of_the_file) {
 	}
 	free(line);
 	fclose(fp);
+	Editor.dirty = 0;
 }
 
 void editorSave(void) {
@@ -530,6 +535,7 @@ void editorSave(void) {
 			if (write(fd, buf, len) == len) {
 				close(fd);
 				free(buf);
+				Editor.dirty = 0;
 				editorSetStatusMessage("%d bytes written to disk", len);
 				return;
 			}
@@ -742,8 +748,8 @@ void editorDrawStatusBar(struct appendBuffer *buffer) {
 
 	if (Editor.filename) {
 		if ((int)filename_len <= maxlen_of_file_name) {
-			len = snprintf(file_status, sizeof(file_status), " %.20s - %d line(s)", Editor.filename, Editor.numrows);
-			rowlen = snprintf(row_status, sizeof(row_status), " %d/%d ", Editor.cursorY + 1, Editor.numrows);
+			len = snprintf(file_status, sizeof(file_status), " %.20s - %d line(s) %s",
+				Editor.filename, Editor.numrows, Editor.dirty ? DIRTY_FLAG : "");
 		} else {
 			/*
 			determining the appropriate length for displaying a filename
@@ -752,18 +758,20 @@ void editorDrawStatusBar(struct appendBuffer *buffer) {
 			*/
 			int num_of_periods = 2;
 			if (index_filetype >= maxlen_of_file_name) {
-				len = snprintf(file_status, sizeof(file_status), " %.17s... - %d line(s)", Editor.filename, Editor.numrows);
-				rowlen = snprintf(row_status, sizeof(row_status), " %d/%d ", Editor.cursorY + 1, Editor.numrows);
+				len = snprintf(file_status, sizeof(file_status), " %.17s... - %d line(s) %s",
+					Editor.filename, Editor.numrows, Editor.dirty ? DIRTY_FLAG : "");
 			} else {
 				int len_visible_filename = maxlen_of_file_name - num_of_periods  - index_filetype;
-				len = snprintf(file_status, sizeof(file_status), " %.*s..%s - %d line(s)", len_visible_filename, Editor.filename, Editor.filetype, Editor.numrows);
-				rowlen = snprintf(row_status, sizeof(row_status), " %d/%d ", Editor.cursorY + 1, Editor.numrows);
+				len = snprintf(file_status, sizeof(file_status), " %.*s..%s - %d line(s) %s",
+					len_visible_filename, Editor.filename, Editor.filetype, Editor.numrows, Editor.dirty ? DIRTY_FLAG : "");
 			}
 		}
 	} else {
-		len = snprintf(file_status, sizeof(file_status), " %.20s - %d line(s)", "[No Name]", Editor.numrows);
-		rowlen = snprintf(row_status, sizeof(row_status), " %d/%d ", Editor.cursorY + 1, Editor.numrows);
+		len = snprintf(file_status, sizeof(file_status), " [No Name] - %d line(s) %s",
+			Editor.numrows, Editor.dirty ? DIRTY_FLAG : "");
 	}
+	// draw cursor Y position and number of line
+	rowlen = snprintf(row_status, sizeof(row_status), " %d/%d ", Editor.cursorY + 1, Editor.numrows);
 
 	if (len > Editor.screencols) len = Editor.screencols;
 
@@ -973,6 +981,7 @@ void initEditor() {
 	Editor.colOffset = 0;
 	Editor.numrows = 0;
 	Editor.row = NULL;
+	Editor.dirty = 0;
 	Editor.filename = NULL;
 	Editor.filetype[0] = '\0';
 	Editor.status_msg[0] = '\0';
