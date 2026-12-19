@@ -22,7 +22,7 @@
 #define SCTR "SECTOR - Simple Text Editor"
 #define MADE_BY "Made by Ellan Aqira"
 #define SCTR_IS_OPEN_SOURCE "SECTOR is open source"
-#define HOW_TO_EXIT "type  :ctrl + q     to exit"
+#define HOW_TO_EXIT "type  :Ctrl + Q     to exit"
 
 // fg colors ---
 #define FG_DEFAULT			39
@@ -67,6 +67,7 @@
 
 // --------- [appearance] ---------
 #define TAB_STOP 4
+#define QUIT_TIMES 1
 #define DIRTY_FLAG "(modified)"
 
 #define FG_EDITOR_COLOR TOSTRING(FG_LIGHT_CYAN)
@@ -903,6 +904,8 @@ void editorMoveCursor(int key) {
 	}
 }
 void editorProcessKeypress() {
+	static int quit_times = QUIT_TIMES;
+
 	int c = editorReadKey();
 
 	switch(c) {
@@ -910,6 +913,11 @@ void editorProcessKeypress() {
 			break;
 
 		case CTRL_KEY('q'):
+			if (Editor.dirty != 0 && quit_times > 0) {
+				editorSetStatusMessage("WARNING! Save the changes? (Ctrl+S = save | Ctrl+Q = quit)");
+				quit_times--;
+				return;
+			}
 			write(STDOUT_FILENO, "\x1b[2J", 4);
 			write(STDOUT_FILENO, "\x1b[H", 3);
 			exit(0);
@@ -969,6 +977,8 @@ void editorProcessKeypress() {
 			editorInsertChar(c);
 			break;
 	}
+
+	quit_times = QUIT_TIMES;
 }
 
 // Init ---
