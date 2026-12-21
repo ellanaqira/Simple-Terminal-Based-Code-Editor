@@ -188,9 +188,14 @@ int getWindowSize(int *rows, int *cols);
 int editorRowCxToRx(editorRow *row, int cursorX);
 void editorUpdateRow(editorRow *row);
 void editorAppendRow(char *s, size_t len);
+void editorFreeRow(editorRow *row);
+void editorDelRow(int at);
 void editorRowInsertChar(editorRow *row, int at, int c);
+void editorRowAppendString(editorRow *row, char *s, size_t len);
+void editorRowDelChar(editorRow *row, int at);
 // Editor Operation ---
 void editorInsertChar(int c);
+void editorDelChar(void);
 // File I/O ---
 char *editorRowsToString(int *buflen);
 void editorOpen(char *name_of_the_file);
@@ -448,12 +453,42 @@ void editorAppendRow(char *s, size_t len) {
 	Editor.dirty++;
 }
 
+void editorFreeRow(editorRow *row) {
+	free(row->render);
+	free(row->characters);
+}
+
+void editorDelRow(int at) {
+	if (at < 0 || at >= Editor.numrows) return;
+	editorFreeRow(&Editor.row[at]);
+	// memmove(&Editor.row[at], &Editor.row[at + 1], sizeof(editorRow) * (Editor.numrows - at - 1));
+	Editor.numrows--;
+	Editor.dirty++;
+}
+
 void editorRowInsertChar(editorRow *row, int at, int c) {
 	if (at < 0 || at > row->size) at = row->size;
 	row->characters = realloc(row->characters, row->size + 2); // +2 for the character(c) and null bytes
 	memmove(&row->characters[at + 1], &row->characters[at], row->size - at + 1);
 	row->size++;
 	row->characters[at] = c;
+	editorUpdateRow(row);
+	Editor.dirty++;
+}
+
+void editorRowAppendString(editorRow *row, char *s, size_t len) {
+	row->characters = realloc(row->characters, row->size + len + 1);
+	memmove(&row->characters[row->size], s, len);
+	row->size += len;
+	row->characters[row->size] = '\0';
+	editorUpdateRow(row);
+	Editor.dirty++;
+}
+
+void editorRowDelChar(editorRow *row, int at) {
+	if (at < 0 || at >= row->size) return;
+	memmove(&row->characters[at], &row->characters[at + 1], row->size - at);
+	row->size--;
 	editorUpdateRow(row);
 	Editor.dirty++;
 }
@@ -465,6 +500,22 @@ void editorInsertChar(int c) {
 	}
 	editorRowInsertChar(&Editor.row[Editor.cursorY], Editor.cursorX, c);
 	Editor.cursorX++;
+}
+
+void editorDelChar(void) {
+	if (Editor.cursorY == Editor.numrows) return;
+	if (Editor.cursorX == 0 && Editor.cursorY == 0) return;
+
+	editorRow *row = &Editor.row[Editor.cursorY];
+	if (Editor.cursorX > 0) {
+		editorRowDelChar(row, Editor.cursorX - 1);
+		Editor.cursorX--;
+	} else {
+		Editor.cursorX = Editor.row[Editor.cursorY - 1].size;
+		editorRowAppendString(&Editor.row[Editor.cursorY - 1], row->characters, row->size);
+		editorDelRow(Editor.cursorY);
+		Editor.cursorY--;
+	}
 }
 
 // File I/O ---
@@ -939,6 +990,8 @@ void editorProcessKeypress() {
 		case BACKSPACE:
 		case CTRL_KEY('h'):
 		case DELETE_KEY:
+			if (c == DELETE_KEY) editorMoveCursor(ARROW_RIGHT);
+			editorDelChar();
 			break;
 
 		case PAGE_UP:
