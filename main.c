@@ -187,7 +187,7 @@ int getWindowSize(int *rows, int *cols);
 // Row Operations ---
 int editorRowCxToRx(editorRow *row, int cursorX);
 void editorUpdateRow(editorRow *row);
-void editorAppendRow(char *s, size_t len);
+void editorInsertRow(int at, char *s, size_t len);
 void editorFreeRow(editorRow *row);
 void editorDelRow(int at);
 void editorRowInsertChar(editorRow *row, int at, int c);
@@ -195,6 +195,7 @@ void editorRowAppendString(editorRow *row, char *s, size_t len);
 void editorRowDelChar(editorRow *row, int at);
 // Editor Operation ---
 void editorInsertChar(int c);
+void editorInsertNewline();
 void editorDelChar(void);
 // File I/O ---
 char *editorRowsToString(int *buflen);
@@ -436,10 +437,16 @@ void editorUpdateRow(editorRow *row) {
 	row->render_size = index;
 }
 
-void editorAppendRow(char *s, size_t len) {
+void editorInsertRow(int at, char *s, size_t len) {
+	if (at < 0 || at > Editor.numrows) return;
+
 	Editor.row = realloc(Editor.row, sizeof(editorRow) * (Editor.numrows + 1));
 
-	int at = Editor.numrows;
+	/* move the content start from 'at' line to the last line
+	down by 1 so it leave an empty line at 'Editor.row[at]' */
+	memmove(&Editor.row[at + 1], &Editor.row[at], sizeof(editorRow) * (Editor.numrows - at));
+
+	/* put the 's' into the 'Editor.row[at]' */
 	Editor.row[at].size = len;
 	Editor.row[at].characters = malloc(len + 1);
 	memcpy(Editor.row[at].characters, s, len);
@@ -461,7 +468,7 @@ void editorFreeRow(editorRow *row) {
 void editorDelRow(int at) {
 	if (at < 0 || at >= Editor.numrows) return;
 	editorFreeRow(&Editor.row[at]);
-	// memmove(&Editor.row[at], &Editor.row[at + 1], sizeof(editorRow) * (Editor.numrows - at - 1));
+	memmove(&Editor.row[at], &Editor.row[at + 1], sizeof(editorRow) * (Editor.numrows - at - 1));
 	Editor.numrows--;
 	Editor.dirty++;
 }
@@ -478,7 +485,7 @@ void editorRowInsertChar(editorRow *row, int at, int c) {
 
 void editorRowAppendString(editorRow *row, char *s, size_t len) {
 	row->characters = realloc(row->characters, row->size + len + 1);
-	memmove(&row->characters[row->size], s, len);
+	memcpy(&row->characters[row->size], s, len);
 	row->size += len;
 	row->characters[row->size] = '\0';
 	editorUpdateRow(row);
@@ -496,10 +503,25 @@ void editorRowDelChar(editorRow *row, int at) {
 // Editor Operation ---
 void editorInsertChar(int c) {
 	if (Editor.cursorY == Editor.numrows) {
-		editorAppendRow("", 0);
+		editorInsertRow(Editor.numrows, "", 0);
 	}
 	editorRowInsertChar(&Editor.row[Editor.cursorY], Editor.cursorX, c);
 	Editor.cursorX++;
+}
+
+void editorInsertNewline() {
+	if (Editor.cursorX == 0) {
+		editorInsertRow(Editor.cursorY, "", 0);
+	} else {
+		editorRow *row = &Editor.row[Editor.cursorY];
+		editorInsertRow(Editor.cursorY + 1, &row->characters[Editor.cursorX], row->size - Editor.cursorX);
+		row = &Editor.row[Editor.cursorY]; //  reassign the row pointer, because editorInsertRow() calls realloc()
+		row->size = Editor.cursorX; // truncate the current row's contents by setting its size to the position of the cursor
+		row->characters[row->size] = '\0';
+		editorUpdateRow(row);
+	}
+	Editor.cursorY++;
+	Editor.cursorX = 0;
 }
 
 void editorDelChar(void) {
@@ -561,7 +583,7 @@ void editorOpen(char *name_of_the_file) {
 		while (lineLen > 0 && (line[lineLen - 1] == '\n' || line[lineLen - 1] == '\r')) {
 			lineLen--;
 		}
-		editorAppendRow(line, lineLen);
+		editorInsertRow(Editor.numrows, line, lineLen);
 	}
 	free(line);
 	fclose(fp);
@@ -961,6 +983,7 @@ void editorProcessKeypress() {
 
 	switch(c) {
 		case '\r':
+			editorInsertNewline();
 			break;
 
 		case CTRL_KEY('q'):
