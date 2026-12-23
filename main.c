@@ -216,9 +216,10 @@ void editorDrawBottomBorder(struct appendBuffer *buffer);
 
 void editorDrawStatusBar(struct appendBuffer *buffer);
 void editorDrawMessageBar(struct appendBuffer *buffer);
-void editorRefreshScreen();
 void editorSetStatusMessage(const char *fmt, ...);
+void editorRefreshScreen();
 // Input ---
+char *editorPrompt(char *prompt);
 void editorMoveCursor(int key);
 void editorProcessKeypress();
 // Init ---
@@ -591,7 +592,13 @@ void editorOpen(char *name_of_the_file) {
 }
 
 void editorSave(void) {
-	if (Editor.filename == NULL) return;
+	if (Editor.filename == NULL) {
+		Editor.filename = editorPrompt("(ESC to cancel) Save as : %s");
+		if (Editor.filename == NULL) {
+			editorSetStatusMessage("Save cancelled");
+			return;
+		}
+	}
 
 	int len;
 	char *buf = editorRowsToString(&len);
@@ -884,6 +891,14 @@ void editorDrawMessageBar(struct appendBuffer *buffer) {
 	abAppend(buffer, "\x1b[m", 3);
 }
 
+void editorSetStatusMessage(const char *fmt, ...) {
+	va_list arg_ptr;
+	va_start(arg_ptr, fmt);
+	vsnprintf(Editor.status_msg, sizeof(Editor.status_msg), fmt, arg_ptr);
+	va_end(arg_ptr);
+	Editor.status_msg_time = time(NULL);
+}
+
 void editorRefreshScreen() {
 	editorScroll();
 
@@ -909,15 +924,41 @@ void editorRefreshScreen() {
 	abFree(&add_buffer);
 }
 
-void editorSetStatusMessage(const char *fmt, ...) {
-	va_list arg_ptr;
-	va_start(arg_ptr, fmt);
-	vsnprintf(Editor.status_msg, sizeof(Editor.status_msg), fmt, arg_ptr);
-	va_end(arg_ptr);
-	Editor.status_msg_time = time(NULL);
+// Input ---
+char *editorPrompt(char *prompt) {
+	size_t bufsize = 64;
+	char *buf = malloc(bufsize);
+
+	size_t buflen = 0;
+	buf[0] = '\0';
+
+	while (1) {
+		editorSetStatusMessage(prompt, buf);
+		editorRefreshScreen();
+
+		int c = editorReadKey();
+		if (c == DELETE_KEY || c == CTRL_KEY('h') || c == BACKSPACE) {
+			if (buflen != 0) buf[--buflen] = '\0';
+		} else if (c == '\x1b') {
+			editorSetStatusMessage("");
+			free(buf);
+			return NULL;
+		} else if (c == '\r') {
+			if (buflen != 0) {
+				editorSetStatusMessage("");
+				return buf;
+			}
+		} else if (!iscntrl(c) && c < 128){
+			if (buflen == bufsize - 1) {
+				bufsize *= 2;
+				buf = realloc(buf, bufsize);
+			}
+			buf[buflen++] = c;
+			buf[buflen] = '\0';
+		}
+	}
 }
 
-// Input ---
 void editorMoveCursor(int key) {
 	editorRow *currentRow;
 	// check if the cursor's vertical position is outside the existing rows
