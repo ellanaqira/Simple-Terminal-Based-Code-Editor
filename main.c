@@ -1,5 +1,5 @@
 
-/*** Includes ***/
+/* ----- [Includes] ----- */
 #define _DEFAULT_SOURCE
 #define _BSD_SOURCE
 #define _GNU_SOURCE
@@ -16,15 +16,15 @@
 #include <time.h>
 #include <unistd.h>
 
-
-/*** Defines ***/
+/* ----- [Defines] ----- */
+/*-- Defines --*/
 #define SCTR_VERSION "0.0.1"
 #define SCTR "SECTOR - Simple Text Editor"
 #define MADE_BY "Made by Ellan Aqira"
 #define SCTR_IS_OPEN_SOURCE "SECTOR is open source"
 #define HOW_TO_EXIT "type  :Ctrl + Q     to exit"
 
-// fg colors ---
+/*-- fg colors --*/
 #define FG_DEFAULT			39
 #define FG_BLACK			30
 #define FG_RED				31
@@ -43,7 +43,7 @@
 #define FG_LIGHT_CYAN		96
 #define FG_WHITE			97
 
-// bg colors ---
+/*-- bg colors --*/
 #define BG_DEFAULT			49
 #define BG_BLACK			40
 #define BG_RED				41
@@ -65,7 +65,7 @@
 #define STRINGIFY(x) #x
 #define TOSTRING(x) STRINGIFY(x)
 
-// --------- [appearance] ---------
+/* ----- [appearance] ----- */
 #define TAB_STOP 4
 #define QUIT_TIMES 1
 #define DIRTY_FLAG "(modified)"
@@ -73,7 +73,7 @@
 #define FG_EDITOR_COLOR TOSTRING(FG_LIGHT_CYAN)
 #define BG_EDITOR_COLOR TOSTRING(BG_BLUE)
 
-/* top border */
+/*-- top border --*/
 #define TOP_LEFT_CORNER "🮨"
 #define FG_TOP_LEFT_CORNER_COLOR TOSTRING(FG_LIGHT_YELLOW)
 #define BG_TOP_LEFT_CORNER_COLOR TOSTRING(BG_BLACK)
@@ -86,17 +86,17 @@
 #define FG_TOP_RIGHT_CORNER_COLOR TOSTRING(FG_LIGHT_YELLOW)
 #define BG_TOP_RIGHT_CORNER_COLOR TOSTRING(BG_BLACK)
 
-/* left border */
+/*-- left border --*/
 #define LEFT_BORDER "│"
 #define FG_LEFT_BORDER_COLOR TOSTRING(FG_LIGHT_YELLOW)
 #define BG_LEFT_BORDER_COLOR TOSTRING(BG_BLACK)
 
-/* right border */
+/*-- right border --*/
 #define RIGHT_BORDER "│"
 #define FG_RIGHT_BORDER_COLOR TOSTRING(FG_LIGHT_YELLOW)
 #define BG_RIGHT_BORDER_COLOR TOSTRING(BG_BLACK)
 
-/* bottom border */
+/*-- bottom border --*/
 #define BOTTOM_LEFT_CORNER "🮩"
 #define FG_BOTTOM_LEFT_CORNER_COLOR TOSTRING(FG_LIGHT_YELLOW)
 #define BG_BOTTOM_LEFT_CORNER_COLOR TOSTRING(BG_BLACK)
@@ -108,7 +108,6 @@
 #define BOTTOM_RIGHT_CORNER "🮨"
 #define FG_BOTTOM_RIGHT_CORNER_COLOR TOSTRING(FG_LIGHT_YELLOW)
 #define BG_BOTTOM_RIGHT_CORNER_COLOR TOSTRING(BG_BLACK)
-
 
 #define FG_STATUS_BAR_COLOR TOSTRING(FG_BLUE)
 #define BG_STATUS_BAR_COLOR TOSTRING(BG_CYAN)
@@ -124,7 +123,6 @@
 #define STATUS_MSG_RIGHT_BORDER "]═╯"
 #define FG_STATUS_MSG_RIGHT_BORDER_COLOR TOSTRING(FG_WHITE)
 #define BG_STATUS_MSG_RIGHT_BORDER_COLOR TOSTRING(BG_BLACK)
-// --------------------------------
 
 #define CTRL_KEY(k) ((k) & 0x1f)
 #define ABUF_INIT {NULL, 0};
@@ -143,15 +141,15 @@ enum editorKey {
 	PAGE_DOWN
 };
 
-/*** Data ***/
-// Editor Row
+/* ----- [ Data ] ----- */
+/*-- Editor Row --*/
 typedef struct editorRow {
 	int size;
 	int render_size;
 	char *characters;
 	char *render;
 } editorRow;
-// Editor Configuration ---
+/*-- Editor Configuration --*/
 struct editorConfig {
 	int cursorX, cursorY;
 	int renderX;
@@ -169,22 +167,21 @@ struct editorConfig {
 	struct termios OrigTermSet;
 };
 struct editorConfig Editor;
-// Append Buffer ---
+/*-- Append Buffer --*/
 struct appendBuffer {
 	char *buf;
 	int len;
 };
 
-
-/*** Functions Declaration ***/
-// Terminal ---
+/* ----- [ Functions Declaration ] ----- */
+/*-- Terminal --*/
 void die(const char *s);
 void disableRawMode();
 void enableRawMode();
 int editorReadKey();
 int getCursorPosition(int *rows, int *cols);
 int getWindowSize(int *rows, int *cols);
-// Row Operations ---
+/*-- Row Operations --*/
 int editorRowCxToRx(editorRow *row, int cursorX);
 void editorUpdateRow(editorRow *row);
 void editorInsertRow(int at, char *s, size_t len);
@@ -193,18 +190,18 @@ void editorDelRow(int at);
 void editorRowInsertChar(editorRow *row, int at, int c);
 void editorRowAppendString(editorRow *row, char *s, size_t len);
 void editorRowDelChar(editorRow *row, int at);
-// Editor Operation ---
+/*-- Editor Operations  --*/
 void editorInsertChar(int c);
 void editorInsertNewline();
 void editorDelChar(void);
-// File I/O ---
+/*-- File I/O --*/
 char *editorRowsToString(int *buflen);
 void editorOpen(char *name_of_the_file);
 void editorSave(void);
-// Append Buffer ---
+/*-- Append Buffer --*/
 void abAppend(struct appendBuffer *buffer, const char *s, int length);
 void abFree(struct appendBuffer *buffer);
-// Output ---
+/*-- Output --*/
 void editorAddMessage(struct appendBuffer *buffer, char *message, int messageLen);
 void editorScroll();
 
@@ -218,11 +215,11 @@ void editorDrawStatusBar(struct appendBuffer *buffer);
 void editorDrawMessageBar(struct appendBuffer *buffer);
 void editorSetStatusMessage(const char *fmt, ...);
 void editorRefreshScreen();
-// Input ---
+/*-- Input --*/
 char *editorPrompt(char *prompt);
 void editorMoveCursor(int key);
 void editorProcessKeypress();
-// Init ---
+/*-- Init --*/
 void initEditor();
 
 
@@ -247,9 +244,8 @@ int main(int argc, char *argv[]) {
 	return 0;
 }
 
-
-/*** Functions Definition ***/
-// Terminal ---
+/* ----- [ Functions Definition ] ----- */
+/*-- Terminal --*/
 void die(const char *s) {
 	perror(s);
 	exit(1);
@@ -392,7 +388,7 @@ int getWindowSize(int *rows, int *cols) {
 	}
 }
 
-// Row Operations ---
+/*-- Row Operations --*/
 int editorRowCxToRx(editorRow *row, int cursorX) {
 	int renderX = 0;
 	int j;
@@ -501,7 +497,7 @@ void editorRowDelChar(editorRow *row, int at) {
 	Editor.dirty++;
 }
 
-// Editor Operation ---
+/*-- Editor Operations  --*/
 void editorInsertChar(int c) {
 	if (Editor.cursorY == Editor.numrows) {
 		editorInsertRow(Editor.numrows, "", 0);
@@ -541,7 +537,7 @@ void editorDelChar(void) {
 	}
 }
 
-// File I/O ---
+/*-- File I/O --*/
 char *editorRowsToString(int *buflen) {
 	int total_len = 0;
 	int i;
@@ -628,7 +624,7 @@ void editorSave(void) {
 	editorSetStatusMessage("can't save! I/O error: %s", strerror(errno));
 }
 
-// Append Buffer ---
+/*-- Append Buffer --*/
 void abAppend(struct appendBuffer *buffer, const char *s, int length) {
 	// resize the memory of buf from struct buffer and store the return at new_buff
 	char *new_buff = realloc(buffer->buf, buffer->len + length);
@@ -644,7 +640,7 @@ void abFree(struct appendBuffer *buffer) {
 	free(buffer->buf);
 }
 
-// Output ---
+/*-- Output --*/
 void editorAddMessage(struct appendBuffer *buffer, char *message, int messageLen) {
 	// Add "~", a few spaces, and a message to the buffer to be printed out later.
 	if (messageLen > Editor.screencols) messageLen = Editor.screencols;
@@ -924,7 +920,7 @@ void editorRefreshScreen() {
 	abFree(&add_buffer);
 }
 
-// Input ---
+/*-- Input --*/
 char *editorPrompt(char *prompt) {
 	size_t bufsize = 64;
 	char *buf = malloc(bufsize);
@@ -1098,7 +1094,7 @@ void editorProcessKeypress() {
 	quit_times = QUIT_TIMES;
 }
 
-// Init ---
+/*-- Init --*/
 void initEditor() {
 	// pass the value of screen rows and cols to Editor struct;
 	Editor.cursorX = 0;
